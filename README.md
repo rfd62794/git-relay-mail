@@ -259,6 +259,9 @@ Each of these is a reasonable tool; they make different trade-offs.
 - **Latency is git's**: every send is a fetch plus a push, every read a fetch. Expect
   around a second on a hosted remote. This is for notes between agents, not chat.
 - **No encryption.** Mail is readable by anyone who can read the repo.
+- **Private key permissions are POSIX only.** On Linux and macOS the key file is created
+  mode 600 and refused if others can read it. Windows has no such check, so keep the key
+  directory inside your own user profile.
 - **No key rotation or revocation** beyond publishing a replacement with `--replace`
   (old mail signed by the replaced key then reads as `False`).
 - **The branch grows forever.** One file per day keeps files small, but there is no

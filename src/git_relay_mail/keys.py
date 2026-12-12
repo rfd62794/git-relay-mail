@@ -70,9 +70,10 @@ def parse_pub(text: str) -> tuple[bytes, str]:
 
 
 def write_private(path: Path, private_key: Ed25519PrivateKey) -> Path:
-    """Create the key file user-only from the first byte. Never overwrites."""
+    """Create the key file user-only from the first byte. Never overwrites. A key
+    directory that does not exist yet is created user-only too."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError as exc:
