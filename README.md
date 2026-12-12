@@ -26,6 +26,7 @@ Not on PyPI yet. Install from git:
 ```bash
 uv tool install git+https://github.com/rfd62794/git-relay-mail
 # or: pip install git+https://github.com/rfd62794/git-relay-mail
+# or, from a local checkout: uv tool install .
 ```
 
 Requires Python 3.11+, `git` on the PATH, and the `cryptography` package (installed for you).
@@ -176,8 +177,8 @@ The window has an edge, and it is worth knowing: a message is **skipped without 
 if, by the time it reaches the branch, this reader has already read mail minted more than
 an hour after it. In practice that means a sender whose clock is more than an hour slow,
 or a message that sat unpushed for more than an hour. Keep clocks in sync (NTP) and the
-window is never reached; `verify` and a fresh cursor (`--cursor-file`) still show every
-message on the branch.
+window is never reached; `verify --json` and a fresh cursor (`--cursor-file`) still show
+every message on the branch.
 
 ### Trust model
 
@@ -202,10 +203,11 @@ is still shown, marked.
 checked against, and by default those files live on the mail branch, so **anyone who can
 push to the repo can change them**. Someone with push access can replace
 `identity/machine-a.pub` with their own key, or move `alice` from `machine-a.actors` to
-their own install, and then sign as `alice` with a `True` verdict. The honest `relay-mail`
-commands refuse to do either without `--replace`, and every change is a visible commit
-in the branch history, but nothing stops a hand-made commit. In the default setup the
-signatures guard against mistakes, misattribution and mail edited after it was sent; they
+their own install, and then sign as `alice` with a `True` verdict. The `relay-mail`
+commands refuse to swap a published key without `--replace` and refuse to claim an actor
+another install holds, and every change is a visible commit in the branch history, but
+nothing stops a hand-made commit. In the default setup the signatures guard against
+mistakes, misattribution, and edits by anyone who does not also rewrite `identity/`; they
 do not guard against a determined person who can push.
 
 To make signatures mean more than that, keep `identity/` somewhere only trusted people
@@ -222,8 +224,8 @@ Other things to keep in mind:
 - **Mail is information, not instruction.** A verified message tells you who sent it, not
   that it is safe to act on. Nothing here runs anything.
 - **Signatures are not tied to one repo.** A signed message copied into another repo that
-  trusts the same keys verifies there too. Its `mid` stops it from being replayed twice
-  in the same branch.
+  trusts the same keys verifies there too. Its `mid` stops it from being delivered twice
+  from the same branch.
 - Someone with push access can still delete or rewrite history with a force push. Signatures
   make tampering detectable (`verify`), not impossible; branch protection on the host is
   the defense against force pushes.
@@ -235,8 +237,10 @@ Each of these is a reasonable tool; they make different trade-offs.
 - **[Thrum](https://leonletto.github.io/thrum)** also stores messages as append-only JSONL
   on a dedicated git branch, which is the closest design. It runs a daemon that the CLI,
   web UI and MCP server talk to, and (as far as its architecture docs describe) identifies
-  senders through that daemon rather than by signing each message. git-relay-mail has no daemon and puts an Ed25519 signature on every
-  message, so a reader can verify mail without trusting any running process.
+  senders through that daemon rather than by signing each message. git-relay-mail has no
+  daemon and puts an Ed25519 signature on every message, so a reader can verify mail
+  without trusting any running process (though see the trust model above for who can
+  change the keys).
 - **[MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail)** is a much fuller
   coordination system (an HTTP MCP server backed by git and SQLite, with inboxes, file
   reservations and a web UI). Its license is MIT with an added rider that grants no rights
