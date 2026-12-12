@@ -26,6 +26,9 @@ IDENTITY_DIR = "identity"
 # A cursor's floor trails the newest mail it has seen by this much, so mail minted on a
 # machine whose clock runs a little behind (or pushed a little late) is still delivered.
 SKEW_MS = 60 * 60 * 1000
+# The fields a record may carry. Anything else on a line is ignored by readers, so an
+# unsigned extra field can never ride along on a verified message.
+FIELDS = ("mid", "at", "from", "to", "kind", "topic", "text", "sig", "sigkey")
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -170,10 +173,15 @@ def sign_record(rec: dict, private_key, install: str) -> dict:
 
 
 def well_formed(rec: object) -> bool:
-    """Has the fields every reader relies on, with the right types."""
+    """Has the fields every reader relies on, with the right types. Anyone who can push
+    can write any line, so a record that would trip up a reader is refused here."""
     if not isinstance(rec, dict):
         return False
     if any(not isinstance(rec.get(k), str) for k in ("mid", "at", "from", "to", "text")):
+        return False
+    if any(k in rec and not isinstance(rec[k], str) for k in ("kind", "topic", "sig", "sigkey")):
+        return False
+    if not valid_name(rec["from"]) or not (rec["to"] == BROADCAST or valid_name(rec["to"])):
         return False
     return split_mid(rec["mid"]) is not None
 
@@ -190,7 +198,7 @@ def parse_lines(text: str) -> tuple[list[dict], int]:
             bad += 1
             continue
         if well_formed(rec):
-            out.append(rec)
+            out.append({k: rec[k] for k in FIELDS if k in rec})
         else:
             bad += 1
     return out, bad

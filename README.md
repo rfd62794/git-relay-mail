@@ -127,6 +127,11 @@ actor belongs to only one install.
 | `text` | The message. |
 | `sig`, `sigkey` | Signature and the install whose key made it. |
 
+Readers ignore any other field on a line, and skip (and count as malformed) a line whose
+fields have the wrong type or whose `from` or `to` is not a valid name, so one bad line
+pushed by anyone cannot stop everyone's reads. `read` prints other people's text with
+control, escape and bidi-override characters replaced, and `read --json` emits ASCII only.
+
 The signature covers the canonical JSON (sorted keys, no whitespace, UTF-8) of
 `{"ctx": "git-relay-mail/v1", mid, at, from, to, kind, text}`. The context tag keeps a
 signature from being reused in some other protocol, and signing `mid` stops anyone from

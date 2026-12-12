@@ -6,6 +6,7 @@ import threading
 import pytest
 
 from git_relay_mail import Mailbox, MailError, core, keys
+from git_relay_mail.gitstore import COMMITTER as GIT_ID
 from git_relay_mail.gitstore import GitBranch, GitError
 
 
@@ -190,6 +191,35 @@ def test_malformed_lines_are_counted_not_fatal(two_machines):
     res = env["b"].read("bob", _cursor(env, "bob"))
     assert [m["text"] for m in res.page.messages] == ["ok"] and res.malformed == 2
     assert env["b"].verify_all().malformed == {path: 2}
+
+
+def test_hostile_files_do_not_stop_readers(two_machines):
+    """A line with an unhashable sigkey and a file of invalid UTF-8 are each skipped."""
+    env = two_machines
+    env["a"].send(install="machine-a", sender="alice", to="bob", text="ok",
+                  private_key=env["key_a"])
+    bad = {**core.make_record(mid=core.new_mid("machine-a"), at=core.utc_now_iso(),
+                              sender="alice", to="bob", text="x"),
+           "sig": "AAAA", "sigkey": ["machine-a"]}
+    _append_raw(env["b"], bad, path="mail/1999-01-01.jsonl")
+    repo = env["path_b"]
+    blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=repo,
+                          input=b"\xff\xfe not utf-8\n", capture_output=True,
+                          check=True).stdout.decode().strip()
+    store = env["b"].store
+    tip = store.fetch()
+    idx = env["tmp"] / "hostile.index"
+    git_env = {"GIT_INDEX_FILE": str(idx), **GIT_ID}
+    store._ok("read-tree", tip, env=git_env)
+    store._ok("update-index", "--add", "--cacheinfo", f"100644,{blob},mail/1998-01-01.jsonl",
+              env=git_env)
+    tree = store._ok("write-tree", env=git_env).strip()
+    sha = store._ok("commit-tree", tree, "-p", tip, "-m", "hostile", env=git_env).strip()
+    store._ok("push", "-q", "origin", f"{sha}:refs/heads/relay-mail")
+    res = env["b"].read("bob", _cursor(env, "bob"))
+    assert [m["text"] for m in res.page.messages] == ["ok"] and res.malformed == 2
+    assert env["b"].verify_all().malformed == {"mail/1998-01-01.jsonl": 1,
+                                               "mail/1999-01-01.jsonl": 1}
 
 
 def test_identity_ref_reads_keys_from_another_ref(two_machines):

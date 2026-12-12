@@ -50,9 +50,11 @@ class GitBranch:
             env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
         # Never prompt for credentials: a background read must fail fast, not hang.
         full_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})}
+        # errors="replace": a file with invalid UTF-8 (anyone can push one) must not stop
+        # every reader. A replaced character simply makes that line fail its signature.
         return subprocess.run(
             ["git", *args], cwd=self.repo, input=input_text, capture_output=True, text=True,
-            encoding="utf-8", env=full_env, timeout=120,
+            encoding="utf-8", errors="replace", env=full_env, timeout=120,
             stdin=None if input_text is not None else subprocess.DEVNULL)
 
     def _ok(self, *args: str, input_text: str | None = None,
@@ -96,8 +98,8 @@ class GitBranch:
         where = ref or tip
         if where is None:
             return []
-        r = self.git("ls-tree", "-r", "--name-only", where, "--", prefix.rstrip("/") + "/")
-        return sorted(r.stdout.split()) if r.returncode == 0 else []
+        r = self.git("ls-tree", "-r", "-z", "--name-only", where, "--", prefix.rstrip("/") + "/")
+        return sorted(p for p in r.stdout.split("\0") if p) if r.returncode == 0 else []
 
     # ---- writing ---------------------------------------------------------------------------
 

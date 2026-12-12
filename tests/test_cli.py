@@ -141,3 +141,18 @@ def test_render_strips_terminal_escapes():
     out = render({**rec, "verified": False, "reason": "bad signature"})
     assert "\x1b" not in out and "\x07" not in out
     assert "BAD SIGNATURE" in out and "\n    next" in out
+
+
+def test_render_header_cannot_fake_a_second_line():
+    rec = core.make_record(mid=core.new_mid("machine-a"), at="2026-01-01T00:00:00Z\n    x",
+                           sender="alice", to="bob", text="body", topic="a\nb\u202e")
+    head, body = render({**rec, "verified": "unsigned", "reason": "no signature"}).split("\n")
+    assert "\u202e" not in head and body == "    body"
+
+
+def test_read_json_is_ascii(cli):
+    _setup(cli)
+    cli(cli.a, "send", "--install", "machine-a", "--as", "alice", "--to", "bob",
+        "caf\u00e9 \u009b31m", key_dir=cli.keys_a)
+    out = cli(cli.b, "read", "--as", "bob", "--json")[1]
+    assert out.isascii() and json.loads(out)["messages"][0]["text"] == "caf\u00e9 \u009b31m"

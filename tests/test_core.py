@@ -94,6 +94,24 @@ def test_parse_lines_skips_garbage():
     assert len(recs) == 2 and bad == 3
 
 
+@pytest.mark.parametrize("change", [
+    {"sigkey": ["machine-a"]}, {"sig": {"x": 1}}, {"kind": 3}, {"topic": None},
+    {"from": "alice\n    fake header"}, {"from": "Alice"}, {"to": "bob [signed by x]"},
+])
+def test_hostile_field_types_and_names_are_malformed(change):
+    """Anyone with push access can write any line; one bad line must not crash readers."""
+    recs, bad = core.parse_lines(json.dumps({**_msg(), "sig": "AAAA", "sigkey": "machine-a",
+                                             **change}) + "\n")
+    assert recs == [] and bad == 1
+
+
+def test_unknown_fields_are_dropped_on_parse():
+    ka, _, d = _setup()
+    line = json.dumps({**_msg(key=ka), "verified": True, "run": "rm -rf /"})
+    [rec] = core.parse_lines(line)[0]
+    assert "run" not in rec and "verified" not in rec and core.verdict(rec, d).ok is True
+
+
 # ---- verdicts ------------------------------------------------------------------------------
 
 def test_verdict_true():

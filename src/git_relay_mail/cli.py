@@ -21,9 +21,10 @@ def default_key_dir() -> Path:
     return Path(base) / "relay-mail" / "keys"
 
 
-def _clean(text: str) -> str:
-    """Make other people's text safe for a terminal: no escape sequences or control chars."""
-    return "".join(c if c in "\n\t" or (c.isprintable()) else "\N{REPLACEMENT CHARACTER}"
+def _clean(text: str, keep: str = "\n\t") -> str:
+    """Make other people's text safe for a terminal: no escape sequences, control or
+    bidi-override characters. Only the characters in `keep` pass through."""
+    return "".join(c if c in keep or c.isprintable() else "\N{REPLACEMENT CHARACTER}"
                    for c in str(text))
 
 
@@ -38,7 +39,8 @@ def render(m: dict) -> str:
     kind = f" ({m['kind']})" if m.get("kind") else ""
     topic = f" [topic, unsigned: {m['topic']}]" if m.get("topic") else ""
     head = f"{m['mid']} {m['at']} {m['from']} -> {m['to']}{kind}{topic} {mark}"
-    return _clean(head) + "\n    " + _clean(m["text"]).replace("\n", "\n    ")
+    # The header is one line: a newline in it could fake a second header with its own mark.
+    return _clean(head, keep="") + "\n    " + _clean(m["text"]).replace("\n", "\n    ")
 
 
 def _mailbox(args) -> Mailbox:
@@ -138,7 +140,7 @@ def cmd_read(args) -> int:
     if args.json:
         print(json.dumps({"messages": page.messages, "remaining": page.remaining,
                           "dropped": page.dropped, "cursor_state": res.cursor_state,
-                          "malformed": res.malformed}, indent=2, ensure_ascii=False))
+                          "malformed": res.malformed}, indent=2))  # ASCII: no raw escapes
         return 0
     if res.cursor_state in ("recovered", "corrupt"):
         print(f"note: cursor file was {res.cursor_state}", file=sys.stderr)
@@ -177,9 +179,9 @@ def cmd_verify(args) -> int:
             if c.verdict.ok is not True or c.duplicate:
                 dup = " (repeated mid)" if c.duplicate else ""
                 print(_clean(f"{c.path} {c.record['mid']} {c.record['from']}: "
-                             f"{c.verdict.ok} - {c.verdict.reason}{dup}"))
+                             f"{c.verdict.ok} - {c.verdict.reason}{dup}", keep=""))
         for path, n in report.malformed.items():
-            print(f"{path}: {n} malformed line(s)")
+            print(_clean(f"{path}: {n} malformed line(s)", keep=""))
         print(f"{len(report.checks)} message(s): {counts['signed']} signed, "
               f"{counts['bad']} bad, {counts['unsigned']} unsigned")
     return 1 if report.bad else 0
