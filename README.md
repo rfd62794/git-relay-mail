@@ -167,9 +167,17 @@ the clone's `.git` directory so it is never committed (override with `--cursor-f
   `.bak` and used if the main file is missing or corrupt.
 
 The cursor is a `mid` floor plus the set of ids seen just above it. The floor trails the
-newest mail read by one hour, so a message minted on a machine whose clock is a little
-behind, or pushed a little late, is still delivered. A `mid` dated in the future never
-moves the floor, so a bogus far-future id cannot hide everyone else's mail.
+newest mail read by one hour, and never passes the reader's own clock minus one hour, so
+a message minted on a machine whose clock is a little behind, or pushed a little late, is
+still delivered. A `mid` dated in the future counts as "now", so neither a fast clock nor
+a bogus far-future id can hide anyone else's mail.
+
+The window has an edge, and it is worth knowing: a message is **skipped without notice**
+if, by the time it reaches the branch, this reader has already read mail minted more than
+an hour after it. In practice that means a sender whose clock is more than an hour slow,
+or a message that sat unpushed for more than an hour. Keep clocks in sync (NTP) and the
+window is never reached; `verify` and a fresh cursor (`--cursor-file`) still show every
+message on the branch.
 
 ### Trust model
 

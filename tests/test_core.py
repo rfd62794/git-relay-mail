@@ -216,7 +216,7 @@ def test_dedupe_prefers_verified_copy_and_sorts():
 
 def test_cursor_advance_trails_by_skew():
     mids = [core.new_mid("machine-a", NOW + i) for i in range(3)]
-    cur = Cursor().advance(mids, now_ms=NOW)
+    cur = Cursor().advance(mids, now_ms=NOW + 10)
     assert core.ulid_time_ms(cur.floor) == NOW + 2 - core.SKEW_MS
     assert not any(cur.is_new(m) for m in mids)
     # mail minted a little earlier by a slow clock, pushed later, is still new
@@ -239,8 +239,18 @@ def test_cursor_never_moves_backwards_and_prunes_seen():
 def test_future_mid_cannot_hide_later_mail():
     future = core.new_mid("machine-z", NOW + 100 * 86_400_000)
     cur = Cursor().advance([future], now_ms=NOW)
-    assert cur.floor == "" and not cur.is_new(future)
+    assert core.ulid_time_ms(cur.floor) == NOW - core.SKEW_MS and not cur.is_new(future)
     assert cur.is_new(core.new_mid("machine-a", NOW + 1))
+    assert cur.is_new(core.new_mid("machine-a", NOW - core.SKEW_MS + 1000))
+
+
+def test_sender_clock_ahead_does_not_shrink_the_skew_window():
+    """machine-z's clock is 50 minutes fast. Reading its mail must not make a message that
+    machine-a minted 20 minutes ago (and pushed late) count as already read."""
+    fast = core.new_mid("machine-z", NOW + 50 * 60_000)
+    cur = Cursor().advance([fast], now_ms=NOW)
+    assert core.ulid_time_ms(cur.floor) <= NOW - core.SKEW_MS
+    assert cur.is_new(core.new_mid("machine-a", NOW - 20 * 60_000))
 
 
 def test_cursor_json_roundtrip_and_rejects_junk():

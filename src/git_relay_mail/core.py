@@ -315,12 +315,13 @@ class Cursor:
         return mid > self.floor and mid not in self.seen
 
     def advance(self, mids: Iterable[str], now_ms: int, skew_ms: int = SKEW_MS) -> Cursor:
-        """Mark `mids` read. The floor moves to (newest mid time - skew), never backwards,
-        and only mids dated no later than now + skew may move it, so a far-future mid
-        cannot hide everyone else's mail."""
+        """Mark `mids` read. The floor moves to (newest mid time - skew), never backwards.
+        A mid dated after `now_ms` counts as `now_ms`, so the floor never passes
+        now - skew: a sender whose clock runs ahead (or a forged far-future mid) cannot
+        shrink the window in which late mail from everyone else is still delivered."""
         mids = list(mids)
         floor = self.floor
-        times = [t for t in map(mid_time_ms, mids) if t is not None and t <= now_ms + skew_ms]
+        times = [min(t, now_ms) for t in map(mid_time_ms, mids) if t is not None]
         if times:
             floor = max(floor, encode_ulid(max(0, max(times) - skew_ms), 0))
         seen = {m for m in set(self.seen) | set(mids) if m > floor}
