@@ -78,7 +78,7 @@ def test_signed_payload_is_canonical():
     assert core.signed_payload(rec) == core.signed_payload(shuffled)
     body = json.loads(core.signed_payload(rec))
     assert body["ctx"] == core.SIG_CONTEXT
-    assert set(body) == {"ctx", "mid", "at", "from", "to", "kind", "text"}
+    assert set(body) == {"ctx", "mid", "at", "from", "to", "kind", "topic", "text"}
 
 
 def test_sign_requires_own_mid():
@@ -122,7 +122,7 @@ def test_verdict_true():
 
 @pytest.mark.parametrize("field,value", [
     ("text", "tampered"), ("to", "carol"), ("at", "2030-01-01T00:00:00.000Z"),
-    ("kind", "verdict"),
+    ("kind", "verdict"), ("topic", "other"),
 ])
 def test_any_signed_field_change_fails(field, value):
     ka, _, d = _setup()
@@ -131,11 +131,12 @@ def test_any_signed_field_change_fails(field, value):
     assert core.verdict(rec, d).ok is False
 
 
-def test_topic_is_not_signed():
+def test_topic_is_signed_and_cannot_be_added_later():
     ka, _, d = _setup()
     rec = _msg(key=ka, topic="release")
-    rec["topic"] = "something else"
-    assert core.verdict(rec, d).ok is True
+    assert core.verdict({**rec, "topic": "something else"}, d).ok is False
+    assert core.verdict({k: v for k, v in rec.items() if k != "topic"}, d).ok is False
+    assert core.verdict({**_msg(key=ka), "topic": "added"}, d).ok is False
 
 
 def test_actor_binding_blocks_impersonation():

@@ -37,7 +37,7 @@ def render(m: dict) -> str:
     else:
         mark = f"[unsigned: {m['reason']}]"
     kind = f" ({m['kind']})" if m.get("kind") else ""
-    topic = f" [topic, unsigned: {m['topic']}]" if m.get("topic") else ""
+    topic = f" #{m['topic']}" if m.get("topic") else ""
     head = f"{m['mid']} {m['at']} {m['from']} -> {m['to']}{kind}{topic} {mark}"
     # The header is one line: a newline in it could fake a second header with its own mark.
     return _clean(head, keep="") + "\n    " + _clean(m["text"]).replace("\n", "\n    ")
@@ -223,7 +223,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--as", dest="actor", default=env("RELAY_MAIL_ACTOR"))
     s.add_argument("--install", default=env("RELAY_MAIL_INSTALL"))
     s.add_argument("--kind", choices=sorted(core.KINDS))
-    s.add_argument("--topic", help="short unsigned label")
+    s.add_argument("--topic", help="short label (signed)")
     s.add_argument("--text-file")
     s.add_argument("--unsigned", action="store_true", help="send without signing")
     s.set_defaults(func=cmd_send)

@@ -123,7 +123,7 @@ actor belongs to only one install.
 | `at` | UTC timestamp, ISO 8601. |
 | `from`, `to` | Actor names. `to` may be `all`. |
 | `kind` | Optional: `request`, `handoff`, `verdict`, `hold` or `fyi`. |
-| `topic` | Optional short label. **Not signed**, so treat it as a hint only. |
+| `topic` | Optional short label, at most 80 characters. |
 | `text` | The message. |
 | `sig`, `sigkey` | Signature and the install whose key made it. |
 
@@ -133,9 +133,11 @@ pushed by anyone cannot stop everyone's reads. `read` prints other people's text
 control, escape and bidi-override characters replaced, and `read --json` emits ASCII only.
 
 The signature covers the canonical JSON (sorted keys, no whitespace, UTF-8) of
-`{"ctx": "git-relay-mail/v1", mid, at, from, to, kind, text}`. The context tag keeps a
-signature from being reused in some other protocol, and signing `mid` stops anyone from
-replaying a message under a fresh id.
+`{"ctx": "git-relay-mail/v1", mid, at, from, to, kind, topic, text}`, with an absent
+optional field signed as `null`. That is every field a reader sees, so nothing on a
+verified message can be changed or added. The context tag keeps a signature from being
+reused in some other protocol, and signing `mid` stops anyone from replaying a message
+under a fresh id.
 
 ### Sending
 

@@ -10,7 +10,7 @@ All notable changes to this project are listed here. The format follows
 
 - Signed records on a dedicated git branch: one JSON line per message in
   `mail/<YYYY-MM-DD>.jsonl`, with a sender-minted ULID `mid`, Ed25519 signature over
-  canonical JSON, and optional `kind` and (unsigned) `topic`.
+  canonical JSON covering every field, and optional `kind` and `topic`.
 - Identity directory on the branch: `identity/<install>.pub` and
   `identity/<install>.actors`, with actor binding so an install can only sign for the
   actor names it declares, and each actor belongs to one install (a name declared by

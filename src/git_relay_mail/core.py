@@ -128,7 +128,8 @@ def utc_now_iso(now: datetime | None = None) -> str:
 
 def signed_payload(rec: dict) -> bytes:
     """The exact bytes a signature covers: canonical JSON (sorted keys, no spaces, UTF-8) of
-    a context tag plus mid, at, from, to, kind and text. `topic` is deliberately left out."""
+    a context tag plus every field a reader sees: mid, at, from, to, kind, topic and text.
+    An absent optional field is signed as null, so it cannot be added later either."""
     body = {
         "ctx": SIG_CONTEXT,
         "mid": rec.get("mid"),
@@ -136,6 +137,7 @@ def signed_payload(rec: dict) -> bytes:
         "from": rec.get("from"),
         "to": rec.get("to"),
         "kind": rec.get("kind"),
+        "topic": rec.get("topic"),
         "text": rec.get("text"),
     }
     return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
