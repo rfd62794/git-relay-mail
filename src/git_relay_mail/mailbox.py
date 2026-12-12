@@ -77,7 +77,11 @@ class Mailbox:
     def publish_identity(self, install: str, raw_pub: bytes, actors: list[str], *,
                          replace: bool = False) -> bool:
         """Commit `identity/<install>.pub` and `.actors` to the mail branch.
-        Refuses to swap an existing different key unless `replace` is set."""
+        Refuses to swap an existing different key unless `replace` is set, and refuses an
+        actor that another install already declares (an actor belongs to one install)."""
+        if self.identity_ref:
+            raise MailError(f"identities are read from {self.identity_ref!r}, not the mail "
+                            "branch; commit identity/ files there yourself")
         core.check_name(install, "install")
         for a in actors:
             core.check_name(a, "actor")
@@ -89,6 +93,12 @@ class Mailbox:
         def change(tip: str | None) -> dict[str, str] | None:
             if tip is None:
                 raise MailError("no mail branch yet; run init first")
+            current = self.directory(tip)
+            for a in actors:
+                taken = [i for i in current.owners(a) if i != install]
+                if taken:
+                    raise MailError(f"actor {a!r} is already declared by install {taken[0]!r}; "
+                                    "an actor belongs to one install, so remove it there first")
             old = self.store.read(tip, f"{IDENTITY_DIR}/{install}.pub")
             if old and old != pub and not replace:
                 raise MailError(f"install {install!r} already has a different key published")
@@ -147,8 +157,12 @@ class Mailbox:
         directory = self.directory(tip)
         if to != BROADCAST and to not in directory.declared():
             raise MailError(f"no install declares {to!r}; add it to identity/<install>.actors")
-        if private_key is not None and not directory.declares(install, sender):
-            raise MailError(f"install {install!r} does not declare actor {sender!r}")
+        if private_key is not None:
+            if not directory.declares(install, sender):
+                raise MailError(f"install {install!r} does not declare actor {sender!r}")
+            if len(directory.owners(sender)) > 1:
+                raise MailError(f"actor {sender!r} is declared by more than one install "
+                                f"({', '.join(directory.owners(sender))}); fix identity/ first")
         at = core.utc_now_iso()
         rec = core.make_record(mid=core.new_mid(install), at=at, sender=sender, to=to,
                                text=text, kind=kind, topic=topic)

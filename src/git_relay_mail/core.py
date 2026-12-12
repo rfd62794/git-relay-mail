@@ -220,6 +220,10 @@ class Directory:
     def declares(self, install: str, actor: str) -> bool:
         return actor in self.actors.get(install, frozenset())
 
+    def owners(self, actor: str) -> list[str]:
+        """Every install that declares `actor`. More than one means nobody owns it."""
+        return sorted(inst for inst, names in self.actors.items() if actor in names)
+
     def actor_has_key(self, actor: str) -> bool:
         """Does some install that declares `actor` have a published key? Then mail from
         that actor is expected to be signed."""
@@ -243,9 +247,12 @@ class Verdict:
 
 
 def verdict(rec: dict, directory: Directory) -> Verdict:
-    """True: a published key verifies the signature, that install declares the `from`
-    actor, and the mid was minted by that install. False: any of those fails.
-    "unsigned": no signature, or the signing install has no published key."""
+    """True: a published key verifies the signature, that install is the only one that
+    declares the `from` actor, and the mid was minted by that install. False: any of
+    those fails. "unsigned": no signature, or the signing install has no published key.
+
+    An actor declared by two installs belongs to neither: otherwise any install could
+    speak for any actor just by listing it in its own `.actors` file."""
     sig, signer = rec.get("sig"), rec.get("sigkey")
     if not sig or not signer:
         return Verdict("unsigned", "no signature")
@@ -256,6 +263,10 @@ def verdict(rec: dict, directory: Directory) -> Verdict:
     sender = rec.get("from")
     if not directory.declares(signer, sender):
         return Verdict(False, f"install {signer!r} does not declare actor {sender!r}")
+    owners = directory.owners(sender)
+    if len(owners) > 1:
+        return Verdict(False, f"actor {sender!r} is declared by more than one install "
+                              f"({', '.join(owners)})")
     parts = split_mid(rec.get("mid"))
     if parts is None or parts[1] != signer:
         return Verdict(False, f"mid was not minted by install {signer!r}")

@@ -96,6 +96,43 @@ def test_publish_refuses_key_swap_without_replace(two_machines):
     assert not env["b"].publish_identity("machine-a", other, ["alice"])
 
 
+def test_publish_refuses_an_actor_another_install_declares(two_machines):
+    env = two_machines
+    with pytest.raises(MailError, match="already declared by install 'machine-a'"):
+        env["b"].publish_identity("machine-b", keys.raw_public(env["key_b"]), ["bob", "alice"])
+    # moving an actor works once its old install gives it up
+    env["a"].publish_identity("machine-a", keys.raw_public(env["key_a"]), ["alice-2"])
+    assert env["b"].publish_identity("machine-b", keys.raw_public(env["key_b"]),
+                                     ["bob", "builder-1", "alice"])
+
+
+def test_hand_edited_actor_claim_turns_mail_false(two_machines):
+    """Someone with push access writes 'alice' into machine-b.actors by hand and signs as
+    alice. The mail is False, and so is alice's own mail until identity/ is fixed."""
+    env = two_machines
+    env["a"].send(install="machine-a", sender="alice", to="bob", text="genuine",
+                  private_key=env["key_a"])
+    store = env["b"].store
+    store.update(lambda tip: {"identity/machine-b.actors": "bob\nbuilder-1\nalice\n"},
+                 "claim alice")
+    forged = core.sign_record(core.make_record(
+        mid=core.new_mid("machine-b"), at=core.utc_now_iso(), sender="alice", to="bob",
+        text="claimed"), env["key_b"], "machine-b")
+    _append_raw(env["b"], forged)
+    page = env["b"].read("bob", _cursor(env, "bob")).page
+    assert {m["text"]: m["verified"] for m in page.messages} == {"genuine": False,
+                                                                  "claimed": False}
+    with pytest.raises(MailError, match="more than one install"):
+        env["a"].send(install="machine-a", sender="alice", to="bob", text="x",
+                      private_key=env["key_a"])
+
+
+def test_publish_refused_when_identities_live_elsewhere(two_machines):
+    mb = Mailbox(two_machines["path_a"], identity_ref="origin/main")
+    with pytest.raises(MailError, match="commit identity/ files there"):
+        mb.publish_identity("machine-a", keys.raw_public(two_machines["key_a"]), ["alice"])
+
+
 def _append_raw(mb: Mailbox, rec: dict, path: str | None = None):
     """Write a record directly to the branch, the way an attacker with push access could."""
     path = path or core.mail_path(rec["at"])

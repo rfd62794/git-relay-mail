@@ -13,7 +13,8 @@ All notable changes to this project are listed here. The format follows
   canonical JSON, and optional `kind` and (unsigned) `topic`.
 - Identity directory on the branch: `identity/<install>.pub` and
   `identity/<install>.actors`, with actor binding so an install can only sign for the
-  actor names it declares. Optional `--identity-ref` to read identities from another ref.
+  actor names it declares, and each actor belongs to one install (a name declared by
+  two installs verifies for neither). Optional `--identity-ref` to read identities from another ref.
 - Verdicts per message (`True`, `False`, `"unsigned"`) with a reason, and a strict read
   mode that drops forgeries and suspicious unsigned mail.
 - Per-reader cursors stored in `.git`, with atomic writes, a `.bak` fallback, skew

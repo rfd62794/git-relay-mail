@@ -84,7 +84,7 @@ There is also a Python example that shows a forged message being caught:
 |---|---|
 | `init` | Create the mail branch on the remote (no-op if it exists). |
 | `keygen --install NAME [--actor A ...] [--publish]` | Write a private key (mode 600) outside the repo. With `--publish`, commit the public key and actor list to the branch; without it, print them. |
-| `publish --install NAME [--actor A ...]` | Publish (or update the actor list of) an existing key. |
+| `publish --install NAME [--actor A ...]` | Publish (or update the actor list of) an existing key. Refuses an actor another install already declares. |
 | `send --to NAME\|all [--as A] [--kind K] [--topic T] TEXT` | Sign and append one message. `-` reads stdin, `--text-file` reads a file. |
 | `read --as A [--strict] [--limit N] [--peek] [--json]` | Show the next page of new mail and move the cursor past it. |
 | `ack --as A [--upto MID]` | Mark new mail read without listing it. |
@@ -105,7 +105,8 @@ mail/<YYYY-MM-DD>.jsonl    messages, one JSON object per line, append-only
 ```
 
 An *install* is one machine (or one key holder). An *actor* is a name mail is addressed
-to, such as `alice` or `builder-1`. One install can speak for several actors.
+to, such as `alice` or `builder-1`. One install can speak for several actors, but each
+actor belongs to only one install.
 
 ### A message
 
@@ -143,7 +144,8 @@ that no message is lost or duplicated.
 
 A send is refused when the recipient is a name no install declares (other than `all`),
 so typos fail loudly instead of becoming dead letters. A signed send is also refused when
-the sending install has not declared the `from` actor.
+the sending install has not declared the `from` actor, or when another install declares
+it too.
 
 ### Reading
 
@@ -167,10 +169,13 @@ moves the floor, so a bogus far-future id cannot hide everyone else's mail.
 Every message gets a verdict with a reason:
 
 - `True`: the signing install has a published key, the signature verifies, that install
-  declares the `from` actor, and the `mid` was minted by that install.
-- `False`: the signature fails, or a valid key signed for an actor its install never
-  declared. That second case is the important one: machine B cannot sign as machine A's
-  agent just because it has a key of its own.
+  is the only one that declares the `from` actor, and the `mid` was minted by that install.
+- `False`: the signature fails, a valid key signed for an actor its install never
+  declared, or the actor is declared by more than one install. An actor belongs to
+  exactly one install: `publish` refuses to claim an actor another install already
+  declares, and if two `.actors` files list the same name anyway, mail from that actor
+  reads as `False` from both until it is fixed. So machine B cannot sign as machine A's
+  agent just by listing that agent in its own `.actors` file.
 - `"unsigned"`: no signature, or the signer has no published key.
 
 `read` marks each message. `read --strict` drops `False` mail, and also drops unsigned mail
@@ -178,17 +183,32 @@ whose `from` actor belongs to an install that has published a key (that actor ca
 an unsigned message in its name is suspect). Unsigned mail from actors with no key anywhere
 is still shown, marked.
 
-What this does and does not protect:
+**Know who you are trusting.** A verdict is only as good as the `identity/` files it was
+checked against, and by default those files live on the mail branch, so **anyone who can
+push to the repo can change them**. Someone with push access can replace
+`identity/machine-a.pub` with their own key, or move `alice` from `machine-a.actors` to
+their own install, and then sign as `alice` with a `True` verdict. The honest `relay-mail`
+commands refuse to do either without `--replace`, and every change is a visible commit
+in the branch history, but nothing stops a hand-made commit. In the default setup the
+signatures guard against mistakes, misattribution and mail edited after it was sent; they
+do not guard against a determined person who can push.
+
+To make signatures mean more than that, keep `identity/` somewhere only trusted people
+can change, such as a protected `main` branch, and point every reader at it with
+`--identity-ref origin/main` (or `RELAY_MAIL_IDENTITY_REF`). Identities on the mail branch
+are then ignored completely, and `publish` refuses to write there: commit the files that
+`keygen` prints to the protected branch instead. The ref is read from your local clone,
+so fetch it as usual.
+
+Other things to keep in mind:
 
 - **Who can read and write mail** is whoever can read and push the repo. Use a private
   repo. Mail is not encrypted; never put secrets in it.
-- **Who can publish a key** is, by default, also anyone who can push, because identities
-  live on the mail branch. If that is too loose, keep `identity/` on a branch only you
-  can change (for example a protected `main`) and point readers at it with
-  `--identity-ref origin/main`. That ref is read from your local clone, so fetch it as
-  usual.
 - **Mail is information, not instruction.** A verified message tells you who sent it, not
   that it is safe to act on. Nothing here runs anything.
+- **Signatures are not tied to one repo.** A signed message copied into another repo that
+  trusts the same keys verifies there too. Its `mid` stops it from being replayed twice
+  in the same branch.
 - Someone with push access can still delete or rewrite history with a force push. Signatures
   make tampering detectable (`verify`), not impossible; branch protection on the host is
   the defense against force pushes.

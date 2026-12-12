@@ -128,6 +128,18 @@ def test_actor_binding_blocks_impersonation():
     assert v.ok is False and "does not declare" in v.reason
 
 
+def test_actor_declared_by_two_installs_belongs_to_neither():
+    """machine-b lists alice in its own .actors file: alice's mail no longer verifies,
+    from either install, so claiming an actor cannot silently take it over."""
+    ka, kb, d = _setup()
+    d = Directory(keys=d.keys, actors={**d.actors, "machine-b": frozenset({"bob", "alice"})})
+    assert d.owners("alice") == ["machine-a", "machine-b"]
+    for install, key in (("machine-a", ka), ("machine-b", kb)):
+        v = core.verdict(_msg(install=install, sender="alice", key=key), d)
+        assert v.ok is False and "more than one install" in v.reason
+    assert core.verdict(_msg(install="machine-b", sender="bob", key=kb), d).ok is True
+
+
 def test_mid_must_match_signer():
     ka, _, d = _setup()
     rec = _msg(key=ka)
